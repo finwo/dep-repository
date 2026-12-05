@@ -36,6 +36,7 @@ jacketizer/yuarel         https://git.finwo.net/misc/dep-repository/archives/hea
 kbrsh/slash               https://git.finwo.net/misc/dep-repository/archives/heads/pkg/kbrsh/slash.tar.gz
 kgabis/parson             https://git.finwo.net/misc/dep-repository/archives/heads/pkg/kgabis/parson.tar.gz
 littlefs/lfs              https://git.finwo.net/misc/dep-repository/archives/heads/pkg/littlefs/lfs.tar.gz
+lvgl/lvgl                 https://git.finwo.net/misc/dep-repository/archives/heads/pkg/lvgl/lvgl.tar.gz
 mjosaarinen/tiny_sha3     https://git.finwo.net/misc/dep-repository/archives/heads/pkg/mjosaarinen/tiny_sha3.tar.gz
 nemequ/munit              https://git.finwo.net/misc/dep-repository/archives/heads/pkg/nemequ/munit.tar.gz
 noporpoise/sort_r         https://git.finwo.net/misc/dep-repository/archives/heads/pkg/noporpoise/sort_r.tar.gz
