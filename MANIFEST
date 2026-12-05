@@ -1,3 +1,4 @@
+antirez/linenoise         https://git.finwo.net/misc/dep-repository/archives/heads/pkg/antirez/linenoise.tar.gz
 benhoyt/inih              https://git.finwo.net/misc/dep-repository/archives/heads/pkg/benhoyt/inih.tar.gz
 cofyc/argparse            https://git.finwo.net/misc/dep-repository/archives/heads/pkg/cofyc/argparse.tar.gz
 coruus/keccak-tiny        https://git.finwo.net/misc/dep-repository/archives/heads/pkg/coruus/keccak-tiny.tar.gz
