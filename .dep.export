@@ -1,0 +1,2 @@
+include/sqlite/sqlite.h sqlite3.h
+include/sqlite3.h sqlite3.h
