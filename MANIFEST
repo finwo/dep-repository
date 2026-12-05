@@ -90,5 +90,6 @@ tree-sitter/tsq           https://git.finwo.net/misc/dep-repository/archives/hea
 tree-sitter/typescript    https://git.finwo.net/misc/dep-repository/archives/heads/pkg/tree-sitter/typescript.tar.gz
 tree-sitter/verilog       https://git.finwo.net/misc/dep-repository/archives/heads/pkg/tree-sitter/verilog.tar.gz
 vmxdev/tkvdb              https://git.finwo.net/misc/dep-repository/archives/heads/pkg/vmxdev/tkvdb.tar.gz
+vurtun/mm_web             https://git.finwo.net/misc/dep-repository/archives/heads/pkg/vurtun/mm_web.tar.gz
 webview/webview           https://git.finwo.net/misc/dep-repository/archives/heads/pkg/webview/webview.tar.gz
 win32ports/sys_time_h     https://git.finwo.net/misc/dep-repository/archives/heads/pkg/win32ports/sys_time_h.tar.gz
