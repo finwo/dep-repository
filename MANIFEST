@@ -31,6 +31,7 @@ finwo/socket-util         https://git.finwo.net/lib/socket-util.c/archives/heads
 finwo/str_extra           https://git.finwo.net/lib/str_extra.c/archives/heads/main.tar.gz
 finwo/url-parser          https://git.finwo.net/lib/url-parser.c/archives/heads/main.tar.gz
 graphitemaster/incbin     https://git.finwo.net/misc/dep-repository/archives/heads/pkg/graphitemaster/incbin.tar.gz
+hellerf/ews               https://git.finwo.net/misc/dep-repository/archives/heads/pkg/hellerf/ews.tar.gz
 kbrsh/slash               https://git.finwo.net/misc/dep-repository/archives/heads/pkg/kbrsh/slash.tar.gz
 kgabis/parson             https://git.finwo.net/misc/dep-repository/archives/heads/pkg/kgabis/parson.tar.gz
 mjosaarinen/tiny_sha3     https://git.finwo.net/misc/dep-repository/archives/heads/pkg/mjosaarinen/tiny_sha3.tar.gz
