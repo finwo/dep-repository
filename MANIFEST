@@ -44,6 +44,7 @@ ooxi/xml                  https://git.finwo.net/misc/dep-repository/archives/hea
 orlp/ed25519              https://git.finwo.net/misc/dep-repository/archives/heads/pkg/orlp/ed25519.tar.gz
 pganalyze/libpg_query     https://git.finwo.net/misc/dep-repository/archives/heads/pkg/pganalyze/libpg_query.tar.gz
 pierreguillot/thread      https://git.finwo.net/misc/dep-repository/archives/heads/pkg/pierreguillot/thread.tar.gz
+piscisaureus/wepoll       https://git.finwo.net/misc/dep-repository/archives/heads/pkg/piscisaureus/wepoll.tar.gz
 protobuf-c/protobuf-c     https://git.finwo.net/misc/dep-repository/archives/heads/pkg/protobuf-c/protobuf-c.tar.gz
 rxi/dyad                  https://git.finwo.net/misc/dep-repository/archives/heads/pkg/rxi/dyad.tar.gz
 rxi/log                   https://git.finwo.net/misc/dep-repository/archives/heads/pkg/rxi/log.tar.gz
