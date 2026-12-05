@@ -2,6 +2,7 @@ antirez/linenoise         https://git.finwo.net/misc/dep-repository/archives/hea
 antirez/rax               https://git.finwo.net/misc/dep-repository/archives/heads/pkg/antirez/rax.tar.gz
 b-con/crypto-algorithms   https://git.finwo.net/misc/dep-repository/archives/heads/pkg/b-con/crypto-algorithms.tar.gz
 benhoyt/inih              https://git.finwo.net/misc/dep-repository/archives/heads/pkg/benhoyt/inih.tar.gz
+cesanta/mongoose          https://git.finwo.net/misc/dep-repository/archives/heads/pkg/cesanta/mongoose.tar.gz
 cofyc/argparse            https://git.finwo.net/misc/dep-repository/archives/heads/pkg/cofyc/argparse.tar.gz
 coruus/keccak-tiny        https://git.finwo.net/misc/dep-repository/archives/heads/pkg/coruus/keccak-tiny.tar.gz
 cozis/tinytemplate        https://git.finwo.net/misc/dep-repository/archives/heads/pkg/cozis/tinytemplate.tar.gz
