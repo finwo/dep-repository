@@ -1,2 +1,0 @@
-SRC+=__DIRNAME/tkvdb.c
-INCLUDES+=-I __DIRNAME
