@@ -1,5 +1,24 @@
+diff --git a/.github/workflows/cmdline.yml b/.github/workflows/cmdline.yml
+index 1412d3b..d516fcc 100644
+--- a/.github/workflows/cmdline.yml
++++ b/.github/workflows/cmdline.yml
+@@ -41,3 +41,14 @@ jobs:
+       run: go run ./rig.go
+       working-directory: ./testrig
+ 
++    - name: Run ASan tests
++      if: startsWith(matrix.os, 'ubuntu') || startsWith(matrix.os, 'macos')
++      run: |
++        go run ./rig.go -serve &
++        for i in $(seq 1 50); do
++          curl -s -o /dev/null http://127.0.0.1:4711/get && break
++          sleep 0.2
++        done
++        make asan
++      working-directory: ./testrig
++
 diff --git a/naett.c b/naett.c
-index d4b0526..59b7ea0 100644
+index d4b0526..aebee2e 100644
 --- a/naett.c
 +++ b/naett.c
 @@ -5,6 +5,10 @@
@@ -63,7 +82,7 @@ index d4b0526..59b7ea0 100644
  const void* naettGetBody(naettRes* response, int* size) {
      assert(response != NULL);
      assert(size != NULL);
-@@ -736,7 +757,7 @@ static void didComplete(id self, SEL _sel, id session, id dataTask, id error) {
+@@ -736,12 +757,16 @@ static void didComplete(id self, SEL _sel, id session, id dataTask, id error) {
      object_getInstanceVariable(self, "response", (void**)&res);
      if (res != NULL) {
          if (error != nil) {
@@ -72,8 +91,28 @@ index d4b0526..59b7ea0 100644
          }
          res->complete = 1;
      }
-@@ -778,17 +799,29 @@ void naettPlatformMakeRequest(InternalResponse* res) {
+ }
+ 
++static void didBecomeInvalid(id self, SEL _sel, id session, id error) {
++    object_setInstanceVariable(self, "response", NULL);
++}
++
+ static id createDelegate(void) {
+     static Class TaskDelegateClass = nil;
+ 
+@@ -751,6 +776,7 @@ static id createDelegate(void) {
+ 
+         addMethod(TaskDelegateClass, "URLSession:dataTask:didReceiveData:", didReceiveData, "v@:@@@");
+         addMethod(TaskDelegateClass, "URLSession:task:didCompleteWithError:", didComplete, "v@:@@@");
++        addMethod(TaskDelegateClass, "URLSession:didBecomeInvalidWithError:", didBecomeInvalid, "v@:@@");
+         addIvar(TaskDelegateClass, "response", sizeof(void*), "^v");
+     }
+ 
+@@ -776,20 +802,34 @@ void naettPlatformMakeRequest(InternalResponse* res) {
+         nil);
+ 
      res->session = session;
++    retain(session);
  
      id task = objc_msgSend_t(id, id)(session, sel("dataTaskWithRequest:"), req->urlRequest);
 +    res->task = task;
@@ -100,9 +139,11 @@ index d4b0526..59b7ea0 100644
 +        res->task = nil;
 +    }
      objc_msgSend_void(res->session, sel("invalidateAndCancel"));
++    release(res->session);
      res->session = nil;
  }
-@@ -842,7 +875,11 @@ static void* curlWorker(void* data) {
+ 
+@@ -842,7 +882,11 @@ static void* curlWorker(void* data) {
              CURL* handle = message->easy_handle;
              InternalResponse* res = NULL;
              curl_easy_getinfo(handle, CURLINFO_PRIVATE, (char**)&res);
@@ -115,7 +156,7 @@ index d4b0526..59b7ea0 100644
              res->complete = 1;
              curl_easy_cleanup(handle);
          }
-@@ -899,12 +936,25 @@ static size_t readCallback(char* buffer, size_t size, size_t numItems, void* use
+@@ -899,12 +943,25 @@ static size_t readCallback(char* buffer, size_t size, size_t numItems, void* use
  
  static size_t writeCallback(char* ptr, size_t size, size_t numItems, void* userData) {
      InternalResponse* res = (InternalResponse*)userData;
@@ -141,7 +182,62 @@ index d4b0526..59b7ea0 100644
  #define METHOD(A, B, C) (((A) << 16) | ((B) << 8) | (C))
  
  static void setupMethod(CURL* curl, const char* method) {
-@@ -987,6 +1037,10 @@ void naettPlatformMakeRequest(InternalResponse* res) {
+@@ -943,31 +1000,34 @@ static size_t headerCallback(char* buffer, size_t size, size_t nitems, void* use
+ 
+     char* headerName = strndup(buffer, headerSize);
+     char* split = strchr(headerName, ':');
+-    if (split) {
+-        *split = 0;
+-        split++;
+-        while (*split == ' ') {
+-            split++;
+-        }
+-        char* headerValue = strdup(split);
++    if (!split) {
++        free(headerName);
++        return headerSize;
++    }
+ 
+-        char* cr = strchr(headerValue, 13);
+-        if (cr) {
+-            *cr = 0;
+-        }
++    *split = 0;
++    split++;
++    while (*split == ' ') {
++        split++;
++    }
++    char* headerValue = strdup(split);
+ 
+-        char* lf = strchr(headerValue, 10);
+-        if (lf) {
+-            *lf = 0;
+-        }
++    char* cr = strchr(headerValue, 13);
++    if (cr) {
++        *cr = 0;
++    }
+ 
+-        naettAlloc(KVLink, node);
+-        node->next = res->headers;
+-        node->key = headerName;
+-        node->value = headerValue;
+-        res->headers = node;
++    char* lf = strchr(headerValue, 10);
++    if (lf) {
++        *lf = 0;
+     }
+ 
++    naettAlloc(KVLink, node);
++    node->next = res->headers;
++    node->key = headerName;
++    node->value = headerValue;
++    res->headers = node;
++
+     return headerSize;
+ }
+ 
+@@ -987,6 +1047,10 @@ void naettPlatformMakeRequest(InternalResponse* res) {
      curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headerCallback);
      curl_easy_setopt(c, CURLOPT_HEADERDATA, res);
  
@@ -152,7 +248,7 @@ index d4b0526..59b7ea0 100644
      curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1);
  
      int bodySize = res->request->options.bodyReader(NULL, 0, res->request->options.bodyReaderData);
-@@ -1024,6 +1078,10 @@ void naettPlatformMakeRequest(InternalResponse* res) {
+@@ -1024,6 +1088,10 @@ void naettPlatformMakeRequest(InternalResponse* res) {
  void naettPlatformFreeRequest(InternalRequest* req) {
  }
  
@@ -163,7 +259,7 @@ index d4b0526..59b7ea0 100644
  void naettPlatformCloseResponse(InternalResponse* res) {
      curl_slist_free_all(res->headerList);
  }
-@@ -1122,6 +1180,10 @@ static void unpackHeaders(InternalResponse* res, LPWSTR packed) {
+@@ -1122,6 +1190,10 @@ static void unpackHeaders(InternalResponse* res, LPWSTR packed) {
      res->headers = firstHeader;
  }
  
@@ -174,7 +270,7 @@ index d4b0526..59b7ea0 100644
  static void CALLBACK
  callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInformation, DWORD statusInfoLength) {
      InternalResponse* res = (InternalResponse*)context;
-@@ -1162,7 +1224,7 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
+@@ -1162,7 +1234,7 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
              res->code = statusCode;
  
              if (!WinHttpQueryDataAvailable(request, NULL)) {
@@ -183,7 +279,7 @@ index d4b0526..59b7ea0 100644
                  res->complete = 1;
              }
          } break;
-@@ -1177,7 +1239,7 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
+@@ -1177,7 +1249,7 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
  
              size_t bytesToRead = min(res->bytesLeft, sizeof(res->buffer));
              if (!WinHttpReadData(request, res->buffer, (DWORD)bytesToRead, NULL)) {
@@ -192,7 +288,7 @@ index d4b0526..59b7ea0 100644
                  res->complete = 1;
              }
          } break;
-@@ -1187,7 +1249,7 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
+@@ -1187,7 +1259,7 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
  
              InternalRequest* req = res->request;
              if (req->options.bodyWriter(res->buffer, (int)bytesRead, req->options.bodyWriterData) != bytesRead) {
@@ -201,7 +297,7 @@ index d4b0526..59b7ea0 100644
                  res->complete = 1;
              }
              res->totalBytesRead += (int)bytesRead;
-@@ -1195,12 +1257,12 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
+@@ -1195,12 +1267,12 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
              if (res->bytesLeft > 0) {
                  size_t bytesToRead = min(res->bytesLeft, sizeof(res->buffer));
                  if (!WinHttpReadData(request, res->buffer, (DWORD)bytesToRead, NULL)) {
@@ -216,7 +312,7 @@ index d4b0526..59b7ea0 100644
                      res->complete = 1;
                  }
              }
-@@ -1214,7 +1276,7 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
+@@ -1214,7 +1286,7 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
                  WinHttpWriteData(request, res->buffer, bytesRead, NULL);
              } else {
                  if (!WinHttpReceiveResponse(request, NULL)) {
@@ -225,7 +321,7 @@ index d4b0526..59b7ea0 100644
                      res->complete = 1;
                  }
              }
-@@ -1227,16 +1289,16 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
+@@ -1227,16 +1299,16 @@ callback(HINTERNET request, DWORD_PTR context, DWORD status, LPVOID statusInform
                  case API_RECEIVE_RESPONSE:
                  case API_QUERY_DATA_AVAILABLE:
                  case API_READ_DATA:
@@ -246,7 +342,7 @@ index d4b0526..59b7ea0 100644
              }
  
              res->complete = 1;
-@@ -1318,6 +1380,7 @@ int naettPlatformInitRequest(InternalRequest* req) {
+@@ -1318,6 +1390,7 @@ int naettPlatformInitRequest(InternalRequest* req) {
  
  void naettPlatformMakeRequest(InternalResponse* res) {
      InternalRequest* req = res->request;
@@ -254,7 +350,7 @@ index d4b0526..59b7ea0 100644
  
      LPCWSTR extraHeaders = WINHTTP_NO_ADDITIONAL_HEADERS;
      WCHAR contentLengthHeader[64];
-@@ -1334,6 +1397,16 @@ void naettPlatformMakeRequest(InternalResponse* res) {
+@@ -1334,6 +1407,16 @@ void naettPlatformMakeRequest(InternalResponse* res) {
      }
  }
  
@@ -271,7 +367,7 @@ index d4b0526..59b7ea0 100644
  void naettPlatformFreeRequest(InternalRequest* req) {
      assert(req != NULL);
  
-@@ -1482,6 +1555,12 @@ static void* processRequest(void* data) {
+@@ -1482,6 +1565,12 @@ static void* processRequest(void* data) {
          goto finally;
      }
  
@@ -284,7 +380,7 @@ index d4b0526..59b7ea0 100644
      {
          jstring name = (*env)->NewStringUTF(env, "User-Agent");
          jstring value = (*env)->NewStringUTF(env, req->options.userAgent ? req->options.userAgent : NAETT_UA);
-@@ -1530,7 +1609,7 @@ static void* processRequest(void* data) {
+@@ -1530,7 +1619,7 @@ static void* processRequest(void* data) {
                  } else {
                      break;
                  }
@@ -293,7 +389,7 @@ index d4b0526..59b7ea0 100644
          voidCall(env, outputStream, "close", "()V");
      }
  
-@@ -1604,13 +1683,16 @@ static void* processRequest(void* data) {
+@@ -1604,13 +1693,16 @@ static void* processRequest(void* data) {
              req->options.bodyWriter(byteBuffer, bytesRead, req->options.bodyWriterData);
              res->totalBytesRead += bytesRead;
          }
@@ -311,7 +407,7 @@ index d4b0526..59b7ea0 100644
      res->complete = 1;
      (*env)->PopLocalFrame(env, NULL);
      JavaVM* vm = getVM();
-@@ -1636,6 +1718,20 @@ void naettPlatformFreeRequest(InternalRequest* req) {
+@@ -1636,6 +1728,20 @@ void naettPlatformFreeRequest(InternalRequest* req) {
      (*env)->DeleteGlobalRef(env, req->urlObject);
  }
  
@@ -332,7 +428,7 @@ index d4b0526..59b7ea0 100644
  void naettPlatformCloseResponse(InternalResponse* res) {
      res->closeRequested = 1;
      if (res->workerThread != 0) {
-@@ -1644,6 +1740,12 @@ void naettPlatformCloseResponse(InternalResponse* res) {
+@@ -1644,6 +1750,12 @@ void naettPlatformCloseResponse(InternalResponse* res) {
              LOGE("Failed to join: %s", strerror(joinResult));
          }
      }
@@ -519,7 +615,7 @@ index 8dada44..60bb561 100644
  void naettPlatformCloseResponse(InternalResponse* res);
  
 diff --git a/src/naett_linux.c b/src/naett_linux.c
-index 49786b6..1213b20 100644
+index 49786b6..650401a 100644
 --- a/src/naett_linux.c
 +++ b/src/naett_linux.c
 @@ -43,7 +43,11 @@ static void* curlWorker(void* data) {
@@ -561,7 +657,62 @@ index 49786b6..1213b20 100644
  #define METHOD(A, B, C) (((A) << 16) | ((B) << 8) | (C))
  
  static void setupMethod(CURL* curl, const char* method) {
-@@ -188,6 +205,10 @@ void naettPlatformMakeRequest(InternalResponse* res) {
+@@ -144,31 +161,34 @@ static size_t headerCallback(char* buffer, size_t size, size_t nitems, void* use
+ 
+     char* headerName = strndup(buffer, headerSize);
+     char* split = strchr(headerName, ':');
+-    if (split) {
+-        *split = 0;
+-        split++;
+-        while (*split == ' ') {
+-            split++;
+-        }
+-        char* headerValue = strdup(split);
++    if (!split) {
++        free(headerName);
++        return headerSize;
++    }
+ 
+-        char* cr = strchr(headerValue, 13);
+-        if (cr) {
+-            *cr = 0;
+-        }
++    *split = 0;
++    split++;
++    while (*split == ' ') {
++        split++;
++    }
++    char* headerValue = strdup(split);
+ 
+-        char* lf = strchr(headerValue, 10);
+-        if (lf) {
+-            *lf = 0;
+-        }
++    char* cr = strchr(headerValue, 13);
++    if (cr) {
++        *cr = 0;
++    }
+ 
+-        naettAlloc(KVLink, node);
+-        node->next = res->headers;
+-        node->key = headerName;
+-        node->value = headerValue;
+-        res->headers = node;
++    char* lf = strchr(headerValue, 10);
++    if (lf) {
++        *lf = 0;
+     }
+ 
++    naettAlloc(KVLink, node);
++    node->next = res->headers;
++    node->key = headerName;
++    node->value = headerValue;
++    res->headers = node;
++
+     return headerSize;
+ }
+ 
+@@ -188,6 +208,10 @@ void naettPlatformMakeRequest(InternalResponse* res) {
      curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headerCallback);
      curl_easy_setopt(c, CURLOPT_HEADERDATA, res);
  
@@ -572,7 +723,7 @@ index 49786b6..1213b20 100644
      curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1);
  
      int bodySize = res->request->options.bodyReader(NULL, 0, res->request->options.bodyReaderData);
-@@ -225,6 +246,10 @@ void naettPlatformMakeRequest(InternalResponse* res) {
+@@ -225,6 +249,10 @@ void naettPlatformMakeRequest(InternalResponse* res) {
  void naettPlatformFreeRequest(InternalRequest* req) {
  }
  
@@ -584,10 +735,10 @@ index 49786b6..1213b20 100644
      curl_slist_free_all(res->headerList);
  }
 diff --git a/src/naett_osx.c b/src/naett_osx.c
-index 68c7099..1c8926b 100644
+index 68c7099..041ab9e 100644
 --- a/src/naett_osx.c
 +++ b/src/naett_osx.c
-@@ -140,7 +140,7 @@ static void didComplete(id self, SEL _sel, id session, id dataTask, id error) {
+@@ -140,12 +140,16 @@ static void didComplete(id self, SEL _sel, id session, id dataTask, id error) {
      object_getInstanceVariable(self, "response", (void**)&res);
      if (res != NULL) {
          if (error != nil) {
@@ -596,8 +747,28 @@ index 68c7099..1c8926b 100644
          }
          res->complete = 1;
      }
-@@ -182,17 +182,29 @@ void naettPlatformMakeRequest(InternalResponse* res) {
+ }
+ 
++static void didBecomeInvalid(id self, SEL _sel, id session, id error) {
++    object_setInstanceVariable(self, "response", NULL);
++}
++
+ static id createDelegate(void) {
+     static Class TaskDelegateClass = nil;
+ 
+@@ -155,6 +159,7 @@ static id createDelegate(void) {
+ 
+         addMethod(TaskDelegateClass, "URLSession:dataTask:didReceiveData:", didReceiveData, "v@:@@@");
+         addMethod(TaskDelegateClass, "URLSession:task:didCompleteWithError:", didComplete, "v@:@@@");
++        addMethod(TaskDelegateClass, "URLSession:didBecomeInvalidWithError:", didBecomeInvalid, "v@:@@");
+         addIvar(TaskDelegateClass, "response", sizeof(void*), "^v");
+     }
+ 
+@@ -180,20 +185,34 @@ void naettPlatformMakeRequest(InternalResponse* res) {
+         nil);
+ 
      res->session = session;
++    retain(session);
  
      id task = objc_msgSend_t(id, id)(session, sel("dataTaskWithRequest:"), req->urlRequest);
 +    res->task = task;
@@ -624,8 +795,10 @@ index 68c7099..1c8926b 100644
 +        res->task = nil;
 +    }
      objc_msgSend_void(res->session, sel("invalidateAndCancel"));
++    release(res->session);
      res->session = nil;
  }
+ 
 diff --git a/src/naett_win.c b/src/naett_win.c
 index b75c687..c65912c 100644
 --- a/src/naett_win.c
@@ -738,8 +911,39 @@ index b75c687..c65912c 100644
  void naettPlatformFreeRequest(InternalRequest* req) {
      assert(req != NULL);
  
+diff --git a/testrig/Makefile b/testrig/Makefile
+index 4065509..a6eea43 100644
+--- a/testrig/Makefile
++++ b/testrig/Makefile
+@@ -1,3 +1,4 @@
++CC = gcc
+ CFLAGS = -I.. -g -Wall -pedantic -DINCLUDE_MAIN
+ 
+ ifeq ($(OS),Windows_NT)
+@@ -14,4 +15,20 @@ else
+ endif
+ 
+ test: test.c ../naett.c
+-	gcc $^ -o $@ $(CFLAGS) $(LDFLAGS)
++	$(CC) $^ -o $@ $(CFLAGS) $(LDFLAGS)
++
++ASAN_OPTIONS =
++
++.PHONY: asan test-asan
++
++ifeq ($(UNAME_S),Linux)
++ASAN_OPTIONS = detect_leaks=1
++endif
++
++asan: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
++asan: LDFLAGS += -fsanitize=address,undefined
++asan: test-asan
++	ASAN_OPTIONS=$(ASAN_OPTIONS) ./test-asan http://localhost:4711
++
++test-asan: test.c ../naett.c
++	$(CC) $^ -o $@ $(CFLAGS) $(LDFLAGS)
 diff --git a/testrig/rig.go b/testrig/rig.go
-index 6abea54..37a6fc0 100644
+index 6abea54..f6ab456 100644
 --- a/testrig/rig.go
 +++ b/testrig/rig.go
 @@ -8,6 +8,7 @@ import (
@@ -750,15 +954,17 @@ index 6abea54..37a6fc0 100644
  )
  
  func main() {
-@@ -68,6 +69,7 @@ func serve() {
+@@ -68,6 +69,9 @@ func serve() {
  	http.HandleFunc("/post", trace(testPOSTHandler))
  	http.HandleFunc("/redirect", trace(testRedirectHandler))
  	http.HandleFunc("/redirected", trace(redirectedHandler))
 +	http.HandleFunc("/slow", trace(slowHandler))
++	http.HandleFunc("/stalled", stalledHandler)
++	http.HandleFunc("/stream", streamHandler)
  	log.Fatal(http.ListenAndServe(":4711", nil))
  }
  
-@@ -153,3 +155,12 @@ func testRedirectHandler(w http.ResponseWriter, _ *http.Request) {
+@@ -153,3 +157,40 @@ func testRedirectHandler(w http.ResponseWriter, _ *http.Request) {
  func redirectedHandler(w http.ResponseWriter, _ *http.Request) {
  	w.Write([]byte("Redirected"))
  }
@@ -771,22 +977,51 @@ index 6abea54..37a6fc0 100644
 +	time.Sleep(5 * time.Second)
 +	w.Write([]byte("second"))
 +}
++
++func stalledHandler(w http.ResponseWriter, _ *http.Request) {
++	connection, _, err := w.(http.Hijacker).Hijack()
++	if err != nil {
++		fail(w, err.Error())
++		return
++	}
++	defer connection.Close()
++	buffer := make([]byte, 1024)
++	for {
++		if _, err := connection.Read(buffer); err != nil {
++			return
++		}
++	}
++}
++
++func streamHandler(w http.ResponseWriter, _ *http.Request) {
++	flusher, ok := w.(http.Flusher)
++	if !ok {
++		fail(w, "Streaming unsupported")
++		return
++	}
++	for i := 0; i < 4; i++ {
++		w.Write([]byte("chunk"))
++		flusher.Flush()
++		time.Sleep(2 * time.Millisecond)
++	}
++}
 diff --git a/testrig/test.c b/testrig/test.c
-index 3122e3b..fed1af6 100644
+index 3122e3b..b4f3aef 100644
 --- a/testrig/test.c
 +++ b/testrig/test.c
-@@ -4,6 +4,10 @@
+@@ -3,6 +3,11 @@
+ #include <unistd.h>
  #include <stdio.h>
  #include <string.h>
- 
++#include <time.h>
++
 +#ifndef _WIN32
 +#include <pthread.h>
 +#endif
-+
+ 
  #if __ANDROID__
  #include <android/log.h>
- #define LOG(...) ((void)__android_log_print(ANDROID_LOG_INFO, "naett", __VA_ARGS__))
-@@ -174,6 +178,164 @@ int runRedirectTest(const char* endpoint) {
+@@ -174,6 +179,254 @@ int runRedirectTest(const char* endpoint) {
      return 1;
  }
  
@@ -948,10 +1183,100 @@ index 3122e3b..fed1af6 100644
 +
 +#endif  // _WIN32
 +
++int runCancelDuringSetupTest(const char* endpoint) {
++    trace(__func__, "begin");
++
++    char testURL[512];
++    snprintf(testURL, sizeof(testURL), "%s/stalled", endpoint);
++
++    for (int i = 0; i < 200; i++) {
++        naettReq* req = naettRequest(testURL, naettMethod("GET"));
++        if (req == NULL) {
++            return fail(__func__, "Failed to create request");
++        }
++
++        naettRes* res = naettMake(req);
++        if (res == NULL) {
++            return fail(__func__, "Failed to make request");
++        }
++
++        naettCancel(res);
++
++        int completed = 0;
++        for (int j = 0; j < 2000; j++) {
++            if (naettComplete(res)) {
++                completed = 1;
++                break;
++            }
++            usleep(1 * 1000);
++        }
++
++        if (!completed) {
++            naettClose(res);
++            naettFree(req);
++            return fail(__func__, "Cancel did not complete in time");
++        }
++
++        if (naettGetStatus(res) != naettCancelled) {
++            LOG("Expected status %d, got %d\n", naettCancelled, naettGetStatus(res));
++            naettClose(res);
++            naettFree(req);
++            return fail(__func__, "Expected naettCancelled");
++        }
++
++        naettClose(res);
++        naettFree(req);
++    }
++
++    trace(__func__, "end");
++
++    return 1;
++}
++
++int runCloseOnCompleteStress(const char* endpoint) {
++    trace(__func__, "begin");
++
++    char testURL[512];
++    snprintf(testURL, sizeof(testURL), "%s/stream", endpoint);
++
++    for (int i = 0; i < 500; i++) {
++        naettReq* req = naettRequest(testURL, naettMethod("GET"));
++        if (req == NULL) {
++            return fail(__func__, "Failed to create request");
++        }
++
++        naettRes* res = naettMake(req);
++        if (res == NULL) {
++            return fail(__func__, "Failed to make request");
++        }
++
++        int completed = 0;
++        time_t deadline = time(NULL) + 10;
++        while (!(completed = naettComplete(res))) {
++            if (time(NULL) > deadline) {
++                break;
++            }
++        }
++
++        if (!completed) {
++            naettClose(res);
++            naettFree(req);
++            return fail(__func__, "Request did not complete in time");
++        }
++
++        naettClose(res);
++        naettFree(req);
++    }
++
++    trace(__func__, "end");
++
++    return 1;
++}
++
  int runStressTest(const char* endpoint) {
      trace(__func__, "begin");
  
-@@ -229,6 +391,17 @@ int runTests(const char* endpoint) {
+@@ -229,6 +482,23 @@ int runTests(const char* endpoint) {
      if (!runRedirectTest(endpoint)) {
          return 0;
      }
@@ -966,6 +1291,12 @@ index 3122e3b..fed1af6 100644
 +        return 0;
 +    }
 +#endif
++    if (!runCancelDuringSetupTest(endpoint)) {
++        return 0;
++    }
++    if (!runCloseOnCompleteStress(endpoint)) {
++        return 0;
++    }
      if (!runStressTest(endpoint)) {
          return 0;
      }
