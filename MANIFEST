@@ -41,6 +41,7 @@ littlefs/lfs              https://git.finwo.net/misc/dep-repository/archives/hea
 loupvaillant/monocypher   https://git.finwo.net/misc/dep-repository/archives/heads/pkg/loupvaillant/monocypher.tar.gz
 lvgl/lvgl                 https://git.finwo.net/misc/dep-repository/archives/heads/pkg/lvgl/lvgl.tar.gz
 mjosaarinen/tiny_sha3     https://git.finwo.net/misc/dep-repository/archives/heads/pkg/mjosaarinen/tiny_sha3.tar.gz
+natverket/farled          https://git.finwo.net/app/farled/archives/heads/main.tar.gz
 nemequ/munit              https://git.finwo.net/misc/dep-repository/archives/heads/pkg/nemequ/munit.tar.gz
 noporpoise/sort_r         https://git.finwo.net/misc/dep-repository/archives/heads/pkg/noporpoise/sort_r.tar.gz
 nothings/stb              https://git.finwo.net/misc/dep-repository/archives/heads/pkg/nothings/stb.tar.gz
